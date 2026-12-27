@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>For My Husband</title>
+<meta name="claude:search" content="A romantic 3D love website. Tap through love notes while a heart made of glowing particles beats, then watch it turn into a diamond ring for a proposal. Drag to spin it.">
+<link href="https://fonts.googleapis.com/css2?family=Parisienne&family=Nunito:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#1d0b26;--glow:#4a1546;--text:#ffe9ef;--rose:#ff5c8a;--gold:#ffd27a;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{margin:0;height:100%;overflow:hidden}
+body{background:radial-gradient(circle at 50% 38%,var(--glow),var(--bg) 70%);color:var(--text);font:400 1.05rem/1.6 Nunito,sans-serif}
+canvas{position:fixed;inset:0;touch-action:none;cursor:grab}
+main{position:relative;z-index:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;text-align:center;pointer-events:none}
+section{text-shadow:0 2px 10px #000;padding:0 24px 4vh;max-width:34rem}
+h1{font:400 clamp(2.4rem,9vw,4rem)/1.15 Parisienne,cursive;margin:0 0 .3em;color:var(--gold)}
+p{margin:0 0 1.2em}
+button{pointer-events:auto;font:700 1rem Nunito,sans-serif;background:var(--rose);color:var(--bg);border:0;border-radius:99px;padding:14px 30px;margin:4px;cursor:pointer}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+button{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+button.hold{touch-action:none;background:linear-gradient(var(--gold),var(--gold)) left/0 100% no-repeat var(--rose)}
+button.hold.on{background-size:100% 100%;transition:background-size 2s linear}
+.love{position:fixed;z-index:2;transform:translate(-50%,-100%);pointer-events:none;width:max-content;max-width:40vw;color:var(--gold);font:400 1.5rem/1.2 Parisienne,cursive;text-align:center;animation:up 2.5s forwards}
+@keyframes up{to{opacity:0;margin-top:-90px}}
+</style>
+</head>
+<body>
+<main><section aria-live="polite"><h1 id="title"></h1><p id="text"></p><div id="buttons"></div></section></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ===== CHANGE THESE WORDS =====
+const HUSBAND = "My Love";
+const YOUR_NAME = "Your wife";
+const PAGES = [
+ ["Hey, " + HUSBAND, "Watch me walk to you. Tap the scene for reasons I love you, or drag to look around.", "Come closer"],
+ ["You are my home", "No matter how long the day is, everything feels right when I’m with you.", "Next"],
+ ["Thank you", "For your patience, your care, and all the little things you think I don’t notice.", "Next"],
+ ["Quick question", "How much do you think I love you?", ["A lot", "So much", "To the moon"]],
+ ["I’d choose you again", "Every day, in every lifetime. So I have one question for you…", "Ask me"],
+ ["Will you be mine forever?", "I love you more than words can say.", "Yes, forever", "kneel"],
+ ["Forever it is", "You said yes, and I am the happiest girl in the world.", "Our wedding", "hug"],
+ ["Just married", "With all our family around us, blessing us.", "Our new home", "wed"],
+ ["Welcome home", "Hand in hand, we step into our own little world.", "And then…", "home"],
+ ["Two little miracles", "A baby girl and a baby boy, born together.", "Watch them grow", "baby"],
+ ["First steps", "Tiny feet running all over our home.", "Off to school", "tot"],
+ ["School days", "Books, tiffin boxes and big dreams.", "Graduation", "school"],
+ ["So proud", "Our children are all grown up.", "Their weddings", "grad"],
+ ["Their big day", "Now we bless them, as our family blessed us.", "Years later", "kidwed"],
+ ["Growing old together", "Silver hair, slower steps, and I still choose you.", "Our forever", "old"],
+ ["Our life ends here,", "but our love never will. I love you, " + HUSBAND + ". Yours always, " + YOUR_NAME + ".", "Live it again", "end"]
+];
+// ==============================
+
+const $ = id => document.getElementById(id);
+let page = 0, shape = "walk", holding = false, burst = () => {};
+const REASONS = ["Your smile", "Your warm hugs", "How you care for me", "Your patience", "You make me laugh", "I feel safe with you", "Your kind heart", "Just being you"];
+let reason = 0;
+function reveal(x, y){
+  const d = document.createElement("div");
+  d.className = "love"; d.textContent = REASONS[reason++ % REASONS.length] + " ♥";
+  d.style.left = Math.min(Math.max(x, innerWidth*.22), innerWidth*.78) + "px"; d.style.top = y + "px";
+  document.body.append(d); setTimeout(() => d.remove(), 2500);
+}
+function show(title, text, label){
+  $("title").textContent = title; $("text").textContent = text;
+  const buttons = [].concat(label).map(name => {
+    const b = document.createElement("button");
+    b.textContent = name;
+    b.onclick = Array.isArray(label) ? () => show("Wrong answer!", "It’s even more than that. More than you can imagine.", "Next") : next;
+    if (name === "Yes, forever") holdToSay(b);
+    return b;
+  });
+  $("buttons").replaceChildren(...buttons);
+}
+function holdToSay(b){
+  let timer;
+  b.textContent = "Hold to say yes"; b.className = "hold"; b.onclick = null;
+  const start = () => { if (holding) return; holding = true; b.classList.add("on"); timer = setTimeout(() => { holding = false; next(); }, 2000); };
+  const stop = () => { holding = false; b.classList.remove("on"); clearTimeout(timer); };
+  b.onpointerdown = start; b.onpointerup = b.onpointerleave = b.onpointercancel = b.onblur = stop;
+  b.onkeydown = e => { if (e.key === " " || e.key === "Enter"){ e.preventDefault(); start(); } };
+  b.onkeyup = stop;
+}
+function next(){
+  page = (page+1) % PAGES.length;
+  shape = PAGES[page][3] || "walk";
+  show(...PAGES[page].slice(0,3));
+}
+show(...PAGES[0]);
+
+try {
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(45,1,.1,300);
+const renderer = new THREE.WebGLRenderer({antialias:true, alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.shadowMap.enabled = true;
+document.body.prepend(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xd8c4ff, 0x4a1a3a, .75));
+const sun = new THREE.DirectionalLight(0xffe0c0, .8); sun.position.set(-4,10,8); sun.castShadow = true; scene.add(sun);
+const mats = {}, mat = c => mats[c] || (mats[c] = new THREE.MeshStandardMaterial({color:c, roughness:.65}));
+function mesh(geo, color, parent, x=0, y=0, z=0){
+  const m = new THREE.Mesh(geo, mat(color)); m.position.set(x,y,z); m.castShadow = true; parent.add(m); return m;
+}
+const ball = (r,c,p,x,y,z) => mesh(new THREE.SphereGeometry(r,24,18),c,p,x,y,z);
+const tube = (a,b,h,c,p,x,y,z) => mesh(new THREE.CylinderGeometry(a,b,h,20),c,p,x,y,z);
+const box = (w,h,d,c,p,x,y,z) => mesh(new THREE.BoxGeometry(w,h,d),c,p,x,y,z);
+const group = (p,x=0,y=0,z=0) => { const g = new THREE.Group(); g.position.set(x,y,z); p.add(g); return g; };
+const SKIN = 0xd99a75, HAIR = 0x2a1410;
+
+function person(girl, shirt, pants){
+  const root = group(scene), hips = group(root,0,2.4,0);
+  const top = shirt || (girl ? 0xd8265e : 0xf2ede4), low = girl ? SKIN : pants || 0x27304f;
+  tube(girl?.36:.55, girl?.3:.42, 1.4, top, hips, 0,.95,0);
+  ball(girl?.36:.54, top, hips, 0,1.6,0).scale.y = .6;
+  if (girl) tube(.3,1,1.4, top, hips, 0,-.3,0); else ball(.42, low, hips, 0,.2,0).scale.y = .7;
+  tube(.15,.17,.35, SKIN, hips, 0,1.95,0);
+  const head = group(hips,0,2.55,0);
+  ball(.55, SKIN, head);
+  const hair = ball(.6, HAIR, head, 0,.12,-.1); hair.scale.set(1,.95,.98);
+  if (girl){ ball(.55,HAIR,head,0,-.45,-.3).scale.set(1,1.5,.6); ball(.3,HAIR,head,0,.55,-.35); ball(.12,0xffffff,head,.45,.4,.1); }
+  for (const s of [-1,1]){
+    ball(.065,0x140a08,head,s*.19,.02,.52);
+    ball(.09,0xe8797c,head,s*.31,-.16,.43).scale.z = .3;
+  }
+  const smile = mesh(new THREE.TorusGeometry(.14,.028,8,20,Math.PI), 0x8e1f35, head, 0,-.18,.52);
+  smile.rotation.z = Math.PI;
+  const arms = [], legs = [], knees = [];
+  for (const s of [-1,1]){
+    const arm = group(hips, s*(girl?.45:.66), 1.6, 0); arm.rotation.z = s*.08;
+    tube(.14,.11,1.3, girl?SKIN:top, arm, 0,-.65,0); ball(.15,SKIN,arm,0,-1.35,0); arms.push(arm);
+    const leg = group(hips, s*.24,0,0); tube(.2,.16,1.2,low,leg,0,-.6,0);
+    const knee = group(leg,0,-1.2,0); ball(.16,low,knee); tube(.16,.12,1.2,low,knee,0,-.6,0);
+    box(.3,.18,.5, girl?0xffd27a:0x1a1010, knee, 0,-1.18,.12);
+    legs.push(leg); knees.push(knee);
+  }
+  return {root, hips, head, arms, legs, knees};
+}
+const girl = person(true), boy = person(false);
+boy.root.position.x = 1.6; girl.root.position.x = -7;
+
+// ring box in her hands
+const gift = group(girl.root, 0,2.45,1.4);
+box(.6,.25,.5,0x8c1239,gift);
+const lid = group(gift,0,.13,-.25); box(.6,.14,.5,0x8c1239,lid,0,.07,.25);
+mesh(new THREE.TorusGeometry(.17,.045,12,32),0xffc94d,gift,0,.3,0);
+mesh(new THREE.OctahedronGeometry(.11),0xffffff,gift,0,.52,0);
+const glow = new THREE.PointLight(0xffe6a0,0,5); glow.position.y = .6; gift.add(glow);
+
+const worn = mesh(new THREE.TorusGeometry(.18,.05,12,32),0xffc94d,boy.arms[1],0,-1.3,0);
+worn.rotation.x = Math.PI/2; ball(.09,0xffffff,worn,.18,0,0); worn.visible = false;
+let close = 0;
+
+// garden, petals, moon, stars
+const floor = mesh(new THREE.CylinderGeometry(7,7.4,.5,64),0x3b1d4a,scene,0,-.27,0); floor.receiveShadow = true; floor.scale.set(1.35,1,1.35);
+for (let i=0;i<140;i++){
+  const a = i*2.4, r = 3.3 + Math.random()*3;
+  ball(.13, i%3 ? 0xc41e4a : 0xff7aa2, scene, Math.cos(a)*r, .03, Math.sin(a)*r).scale.y = .3;
+}
+ball(1.6,0xfff1c9,scene,6,12,-18).material = new THREE.MeshBasicMaterial({color:0xfff1c9});
+const stars = [];
+for (let i=0;i<500;i++) stars.push((Math.random()-.5)*90, Math.random()*40, -20-Math.random()*20);
+const sg = new THREE.BufferGeometry(); sg.setAttribute("position", new THREE.Float32BufferAttribute(stars,3));
+scene.add(new THREE.Points(sg, new THREE.PointsMaterial({size:.14})));
+
+const hs = new THREE.Shape();
+hs.moveTo(0,-.3); hs.bezierCurveTo(-.6,.1,-.3,.55,0,.2); hs.bezierCurveTo(.3,.55,.6,.1,0,-.3);
+const hg = new THREE.ShapeGeometry(hs), hearts = [];
+for (let i=0;i<60;i++){
+  const h = new THREE.Mesh(hg, new THREE.MeshBasicMaterial({color:0xff5c8a, side:THREE.DoubleSide}));
+  h.position.set((Math.random()-.5)*9, Math.random()*9, (Math.random()-.5)*4); h.visible = false; scene.add(h); hearts.push(h);
+}
+let party = 0;
+burst = () => hearts.forEach(h => h.position.y = Math.random()*9);
+
+function resize(){
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w,h); cam.aspect = w/h;
+  cam.userData.d = Math.max(13, 9.5/cam.aspect);
+  cam.setViewOffset(w,h,0,h*.13,w,h);
+}
+addEventListener("resize",resize); resize();
+
+let drag = false, lastX = 0, downX = 0, downY = 0, spin = 0;
+const el = renderer.domElement;
+el.onpointerdown = e => { drag = true; lastX = downX = e.clientX; downY = e.clientY; el.setPointerCapture(e.pointerId); };
+el.onpointermove = e => { if (drag){ spin += (e.clientX-lastX)*.008; lastX = e.clientX; } };
+el.onpointerup = e => {
+  drag = false;
+  if (Math.hypot(e.clientX-downX, e.clientY-downY) < 8){ reveal(e.clientX,e.clientY); party = 90; }
+};
+el.onpointercancel = () => drag = false;
+
+// wedding: mandap, sacred fire, garlands and family
+const wed = group(scene), home = group(scene), baby = group(scene);
+for (const x of [-3,3]) for (const z of [-1.8,1]) tube(.14,.14,6.2,0xc41e4a,wed,x,3.1,z);
+box(6.8,.25,3.4,0xffb300,wed,0,6.3,-.4);
+for (let i=0;i<34;i++) ball(.17, i%2 ? 0xff8c00 : 0xffd000, wed, -3.3+i*.2, 6-Math.abs(Math.sin(i*.55))*.45, 1.2);
+const fire = mesh(new THREE.ConeGeometry(.25,.8,12),0xff7a1a,wed,.1,.7,1.3); tube(.45,.3,.3,0x8a4b20,wed,.1,.15,1.3);
+const colors = [0x1f8a70,0x7b4fc9,0xe07a1f,0x2f6fd0,0xb83280];
+for (let i=0;i<10;i++){
+  const f = person(i%2===0, colors[i%5]), x = (i-4.5)*1.15;
+  wed.add(f.root); f.root.position.set(x,0,-4.6+Math.abs(x)*.25); f.root.scale.setScalar(i>7 ? .65 : .85);
+  f.arms.forEach(a => a.rotation.x = -.9);
+}
+const garlands = [girl,boy].map(p => {
+  const g = mesh(new THREE.TorusGeometry(.55,.11,10,32),0xff8c00,p.hips,0,1.3,.25); g.rotation.x = 1; return g;
+});
+// new house with an open doorway
+for (const x of [-4.4,4.4]){
+  box(6,7,.3,0xf4f1ec,home,x,3.5,-3); box(4,4.6,.1,0x8fd8ff,home,x,3.3,-2.8);
+  for (const k of [-1.3,0,1.3]) box(.1,4.6,.12,0x222733,home,x+k,3.3,-2.72);
+}
+box(2.8,.9,.3,0x222733,home,0,6.55,-3); box(14.8,7,.3,0xd9d4cc,home,0,3.5,-6);
+box(15.6,.4,4,0x222733,home,0,7.2,-4.2); box(11,3.8,3,0xf4f1ec,home,1.4,9.3,-4.6); box(12,.35,3.6,0x222733,home,1.4,11.3,-4.6);
+box(6,2.6,.1,0xffd27a,home,3,9.3,-3.05); box(3,3.8,.2,0x9a5b32,home,-2.6,9.3,-3);
+for (let i=0;i<11;i++) box(.08,1,.08,0x222733,home,-7+i*1.4,7.9,-2.3); box(14.2,.1,.1,0x222733,home,0,8.4,-2.3);
+const door = group(home,-1.3,0,-2.85); box(2.5,6,.15,0x7a3f22,door,1.25,3,0);
+// baby girl and balloons
+const child = group(baby,-.45,2.75,1.15);
+ball(.42,0xff9ec4,child).scale.set(1.5,.8,.85);
+ball(.33,SKIN,child,.6,.15,.05); ball(.34,HAIR,child,.66,.27,-.08).scale.y = .7; ball(.12,0xff3f7f,child,.66,.6,.05);
+for (const x of [.5,.72]) ball(.035,0x140a08,child,x,.18,.37);
+const balloons = [];
+for (let i=0;i<10;i++) balloons.push(ball(.5, i%2 ? 0xff7aa2 : 0xffd27a, baby, (i-4.5)*1.1, 5.8+(i%3)*.8, -3));
+
+const own = (p,hex) => { const m = mat(hex).clone(); p.root.traverse(o => { if (o.material === mat(hex)) o.material = m; }); return m; };
+const wear = [girl,boy].map((p,n) => ({top:own(p, n ? 0xf2ede4 : 0xd8265e), low: n ? own(p,0x27304f) : null, hair:own(p,HAIR)}));
+const k1 = person(true,0x111111), k2 = person(false,0x222222,0x333333), s1 = person(false,0x1d5c4a,0xf2ede4), s2 = person(true,0xc0102f);
+const young = [k1,k2,s1,s2], kw = [own(k1,0x111111), own(k2,0x222222)];
+const caps = [k1,k2].map(k => box(1.2,.12,1.2,0x111111,k.head,0,.75,0));
+const books = [k1,k2].map((k,n) => box(.6,.75,.2,n ? 0x2f6fd0 : 0xe0a11f,k.arms[n],0,-1.35,.15));
+const elder = [girl,boy].flatMap(p => {
+  const l = [-.19,.19].map(x => mesh(new THREE.TorusGeometry(.15,.025,8,24),0x444444,p.head,x,.02,.6));
+  return [...l, tube(.07,.07,2.4,0x7a3f22,p.root,p === girl ? -1 : 1,1.2,.4)];
+});
+const child2 = child.clone(); baby.add(child2); child2.position.x = 1;
+child2.children[0].material = mat(0x6db8ff); child2.children[3].material = mat(0x2f6fd0);
+child.position.x = -.8;
+// her top, his top, his pants
+const OUT = {walk:[0xd8265e,0xf2ede4,0x27304f], wed:[0xc0102f,0xe8c56a,0x7a1030], home:[0x0f8b8d,0x3d6cb9,0x44474f],
+  baby:[0xb79ced,0x9fd8c0,0x44474f], tot:[0xf2b134,0x4c9a5f,0x3a3f55], school:[0xe86a58,0xd9e6f2,0x27304f], grad:[0x6a3d9a,0x1f2a44,0x1f2a44],
+  kidwed:[0x0b7a53,0x7a1030,0xf2ede4], old:[0xb9a58c,0xf5f2ea,0x8b867c]};
+const to = (o,k,v,s=.07) => o[k] += (v-o[k])*s;
+let last = "walk";
+renderer.setAnimationLoop(ms => {
+  const t = ms/1000, is = n => shape === n, kneel = is("kneel"), hug = is("hug");
+  if (shape !== last){
+    const look = OUT[shape] || OUT[is("end") ? "old" : "walk"], aged = is("kidwed") ? 0x8a7f78 : is("old") || is("end") ? 0xd8d8d8 : HAIR;
+    wear.forEach((w,n) => { w.top.color.set(look[n]); if (w.low) w.low.color.set(look[2]); w.hair.color.set(aged); });
+    young.forEach((k,i) => {
+      k.root.visible = is("kidwed") ? true : i < 2 && (is("tot") || is("school") || is("grad") || is("old"));
+      k.root.scale.setScalar(is("tot") || is("old") ? .42 : is("school") ? .62 : .93);
+      k.root.position.set(is("kidwed") ? [-2.3,1.1,-1.1,2.3][i] : i ? 1 : -1, 0, is("old") ? 2 : 1);
+      k.arms.forEach(a => a.rotation.x = is("kidwed") ? -.7 : 0);
+    });
+    kw[0].color.set({tot:0xff7aa2,school:0x2b4c8c,grad:0x111111,kidwed:0xc0102f,old:0xffb3c6}[shape] || 0x111111);
+    kw[1].color.set({tot:0x6db8ff,school:0x2b4c8c,grad:0x111111,kidwed:0xe8c56a,old:0x9fd8c0}[shape] || 0x222222);
+    caps.forEach(c => c.visible = is("grad")); books.forEach(b => b.visible = is("school"));
+    elder.forEach(e => e.visible = is("old") || is("end"));
+    if (is("end")){ girl.root.position.set(-.55,0,3); boy.root.position.set(.55,0,3); }
+    if (is("walk")) girl.root.position.set(-7,0,0);
+    if (is("home")){ girl.root.position.set(-.65,0,3); boy.root.position.set(.65,0,3); door.rotation.y = 0; }
+    last = shape; party = 120;
+  }
+  wed.visible = is("wed") || is("kidwed"); home.visible = is("home"); baby.visible = is("baby");
+  worn.visible = !is("walk") && !kneel;
+  const side = [[-2.3,-.6,.4],[2.3,-.6,-.4]];
+  garlands.forEach(g => g.visible = is("wed"));
+  // [x, z, turn] for her and for him
+  const P = {walk:[[-.7,0,1.15],[1.6,0,-1.15]], kneel:[[-.7,0,1.15],[1.6,0,-1.15]], hug:[[.42,0,1.57],[1.45,0,-1.57]],
+    wed:[[-.75,0,.8],[.95,0,-.8]], home:[[-.65,-3.6,3.14],[.65,-3.6,3.14]], baby:[[-.9,0,.2],[1.1,0,-.2]], tot:side, school:side, grad:side,
+    kidwed:[[-.7,-2.3,0],[.7,-2.3,0]], old:[[-.65,0,.35],[.65,0,-.35]], end:[[-.55,-4,3.14],[.55,-4,3.14]]}[shape];
+  let moving = false;
+  [girl,boy].forEach((p,n) => {
+    const r = p.root.position, dx = P[n][0]-r.x, dz = P[n][1]-r.z, dist = Math.hypot(dx,dz);
+    const step = Math.min(dist, is("end") ? .008 : is("home") ? .025 : .045);
+    if (dist > .001){ r.x += dx/dist*step; r.z += dz/dist*step; }
+    const walk = dist > .15 ? Math.sin(t*7+n)*.45 : 0; moving = moving || walk !== 0;
+    r.y = hug ? Math.abs(Math.sin(t*3))*.12 : 0;
+    to(p.root.rotation,"y",P[n][2]);
+    const down = kneel && n === 0;
+    to(p.hips.position,"y", down ? 1.25 : 2.4);
+    to(p.legs[0].rotation,"x", down ? -1.57 : walk, .12); to(p.knees[0].rotation,"x", down ? 1.57 : 0);
+    to(p.legs[1].rotation,"x", -walk, .12); to(p.knees[1].rotation,"x", down ? 1.57 : 0);
+    p.arms.forEach((a,i) => {
+      let x = i ? walk : -walk;
+      if (kneel) x = n ? -2.3 : -1.3;
+      if (hug) x = n ? -1.3 : -1.45;
+      if (is("wed")) x = -1;
+      if (is("baby")) x = -1.1;
+      to(a.rotation,"x",x);
+    });
+    to(p.head.rotation,"x", kneel ? (n ? .3 : -.3) : is("baby") ? .25 : 0);
+    to(p.hips.rotation,"x", is("old") || is("end") ? .16 : hug ? .06 : 0);
+  });
+  if (is("home")) to(door.rotation,"y",-1.9,.03);
+  gift.visible = kneel; to(lid.rotation,"x", kneel ? -1.9 : 0, .03); glow.intensity = kneel ? 1.5 : 0;
+  fire.scale.y = 1 + Math.sin(t*12)*.2;
+  child.rotation.z = Math.sin(t*2)*.08; child2.rotation.z = -child.rotation.z;
+  balloons.forEach((b,i) => b.position.y = 5.8+(i%3)*.8+Math.sin(t+i)*.25);
+  party--;
+  hearts.forEach((h,i) => {
+    h.visible = hug || is("wed") || is("kidwed") || is("end") || holding || party > 0;
+    h.position.y = (h.position.y + .02 + (i%5)*.004) % 9; h.rotation.y = t*2+i;
+  });
+  // camera: [distance, look-at height]
+  const V = {walk:[1,2.5], kneel:[.9,2.3], hug:[.6,3.3], wed:[1.25,3.2], home:[1.75,5], baby:[.75,3], tot:[.95,2.5], school:[.95,2.7], grad:[1,3],
+    kidwed:[1.2,3], old:[.85,2.7], end:[1.3,4]}[shape];
+  cam.userData.z = cam.userData.z || 1; cam.userData.y = cam.userData.y || 2.5;
+  to(cam.userData,"z",V[0],.025); to(cam.userData,"y",V[1],.025);
+  const d = cam.userData.d*cam.userData.z, y = cam.userData.y;
+  cam.position.set(Math.sin(spin)*d, y+1.4, Math.cos(spin)*d); cam.lookAt(.2,y,0);
+  renderer.render(scene,cam);
+});
+} catch (e) { console.warn("3D unavailable", e); }
+</script>
+</body>
+</html>
